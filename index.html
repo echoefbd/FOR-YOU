@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For Binisha</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" rel="stylesheet">
+<style>
+  :root{--night:#0b0720;--gold:#e8c27a;--rose:#ff7a9c;--cream:#fff4e6}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
+  canvas{display:block;position:fixed;inset:0}
+  #cap{position:fixed;left:0;right:0;bottom:11vh;padding:0 7vw;text-align:center;color:var(--cream);
+    font:italic 500 clamp(1.5rem,4.2vw,2.8rem)/1.25 "Cormorant Garamond",Georgia,serif;
+    text-shadow:0 0 24px rgba(255,122,156,.45);transition:opacity 1s;pointer-events:none}
+  #cap.off{opacity:0}
+  #hint{position:fixed;bottom:4vh;width:100%;text-align:center;color:var(--gold);opacity:.6;
+    font:500 .95rem "Cormorant Garamond",Georgia,serif;letter-spacing:.08em}
+</style>
+</head>
+<body>
+<div id="cap" class="off"></div>
+<div id="hint">tap anywhere to continue</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ===== EDIT YOUR WORDS HERE ===== */
+const NAME = "BINISHA";
+const SCENES = [
+  {shape:"galaxy", text:"Some people arrive quietly and change the whole sky."},
+  {shape:"name",   text:"Binisha."},
+  {shape:"heart",  text:"Every star I know points back to you."},
+  {shape:"galaxy", text:"You make ordinary days feel like they were written for me."},
+  {shape:"heart",  text:"Binisha, you are my favorite thing that ever happened to me."}
+];
+/* ================================ */
+
+const N = 7000, R = Math.random;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, .1, 100);
+cam.position.z = 11;
+const ren = new THREE.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+ren.setSize(innerWidth, innerHeight);
+ren.setClearColor(0x0b0720);
+document.body.prepend(ren.domElement);
+
+const pos = new Float32Array(N*3), col = new Float32Array(N*3), tgt = new Float32Array(N*3);
+const gold = new THREE.Color(0xe8c27a), rose = new THREE.Color(0xff7a9c), c = new THREE.Color();
+for (let i=0;i<N;i++){
+  c.copy(gold).lerp(rose, R());
+  col.set([c.r,c.g,c.b], i*3);
+  pos.set([(R()-.5)*30,(R()-.5)*30,(R()-.5)*30], i*3);
+}
+const geo = new THREE.BufferGeometry();
+geo.setAttribute("position", new THREE.BufferAttribute(pos,3));
+geo.setAttribute("color", new THREE.BufferAttribute(col,3));
+const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+  size:.06, vertexColors:true, transparent:true, opacity:.9,
+  blending:THREE.AdditiveBlending, depthWrite:false
+}));
+scene.add(pts);
+
+/* shape generators write into tgt */
+function galaxy(){
+  for (let i=0;i<N;i++){
+    const r = Math.pow(R(),.7)*6, a = r*1.1 + (i%3)*2.094;
+    tgt.set([Math.cos(a)*r+(R()-.5)*.6, (R()-.5)*.5*(1-r/7), Math.sin(a)*r+(R()-.5)*.6], i*3);
+  }
+}
+function heart(){
+  for (let i=0;i<N;i++){
+    const t = R()*Math.PI*2, s = .75+.25*R();
+    const x = 16*Math.pow(Math.sin(t),3);
+    const y = 13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+    tgt.set([x*.27*s, y*.27*s+.3, (R()-.5)*2.2*s], i*3);
+  }
+}
+function name(){
+  const cv = document.createElement("canvas"); cv.width = 900; cv.height = 220;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "bold 170px Georgia, serif";
+  g.fillText(NAME, 450, 112);
+  const d = g.getImageData(0,0,900,220).data, p = [];
+  for (let y=0;y<220;y+=2) for (let x=0;x<900;x+=2) if (d[(y*900+x)*4+3]>128) p.push([x,y]);
+  for (let i=0;i<N;i++){
+    const q = p[(R()*p.length)|0];
+    tgt.set([(q[0]-450)/58, -(q[1]-110)/58, (R()-.5)*.6], i*3);
+  }
+}
+const shapes = {galaxy, heart, name};
+
+const cap = document.getElementById("cap");
+let k = -1, timer;
+function next(){
+  clearTimeout(timer);
+  k = (k+1) % SCENES.length;
+  const s = SCENES[k];
+  cap.classList.add("off");
+  setTimeout(()=>{ cap.textContent = s.text; cap.classList.remove("off"); }, 700);
+  shapes[s.shape]();
+  timer = setTimeout(next, 7500);
+}
+addEventListener("pointerdown", next);
+
+let px = 0, py = 0;
+addEventListener("pointermove", e=>{
+  px = (e.clientX/innerWidth-.5); py = (e.clientY/innerHeight-.5);
+});
+addEventListener("resize", ()=>{
+  cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix();
+  ren.setSize(innerWidth, innerHeight);
+});
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clock = new THREE.Clock();
+function loop(){
+  requestAnimationFrame(loop);
+  const t = clock.getElapsedTime();
+  for (let i=0;i<N*3;i++) pos[i] += (tgt[i]-pos[i])*.045;
+  geo.attributes.position.needsUpdate = true;
+  const wide = SCENES[k] && SCENES[k].shape === "name";
+  const spin = calm ? 0 : (wide ? Math.sin(t*.4)*.25 : t*.12);
+  pts.rotation.y += (spin + px*.8 - pts.rotation.y)*.05;
+  pts.rotation.x += (py*.5 + (wide?0:.25) - pts.rotation.x)*.05;
+  cam.position.z = (wide ? 13 : 11) + (innerWidth < 700 ? 4 : 0);
+  ren.render(scene, cam);
+}
+next(); loop();
+</script>
+</body>
+</html>
